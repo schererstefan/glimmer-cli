@@ -67,15 +67,29 @@ export function computeMetrics(cases: CaseResult[]): ProviderReport["metrics"] {
   const partial = cases.filter((c) => c.verdict === "PARTIAL").length;
   const fail = cases.filter((c) => c.verdict === "FAIL").length;
 
-  // Selection precision/recall: consider only cases where expected tool is non-null
-  const selectable = cases.filter(
-    (c) => c.expected.tool !== null || c.expected.tools,
-  );
-  // For simplicity, precision = correct selections / actual calls made, recall = correct / expected
-  // We'll compute at case level: correct if toolSelectionCorrect
-  const selCorrect = selectable.filter((c) => c.toolSelectionCorrect).length;
-  const precision = selectable.length ? selCorrect / selectable.length : 1;
-  const recall = selectable.length ? selCorrect / selectable.length : 1;
+  // Per-call selection precision/recall/F1, micro-averaged across all cases
+  let tp = 0;
+  let fp = 0;
+  let fn = 0;
+  for (const c of cases) {
+    const expectedTools =
+      c.expected.tools ?? (c.expected.tool ? [c.expected.tool] : []);
+    const expectedSet = new Set(expectedTools);
+    const seen = new Set<string>();
+    for (const name of c.actual.tools) {
+      if (expectedSet.has(name) && !seen.has(name)) {
+        tp += 1;
+        seen.add(name);
+      } else {
+        fp += 1;
+      }
+    }
+    for (const name of expectedSet) {
+      if (!seen.has(name)) fn += 1;
+    }
+  }
+  const precision = tp + fp === 0 ? 1 : tp / (tp + fp);
+  const recall = tp + fn === 0 ? 1 : tp / (tp + fn);
   const f1 =
     precision + recall === 0
       ? 0

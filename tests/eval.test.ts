@@ -139,6 +139,63 @@ describe("computeMetrics", () => {
     expect(m.p95).toBeGreaterThanOrEqual(m.p50);
     expect(m.avgLatency).toBeGreaterThan(0);
   });
+
+  it("divergent precision/recall: one correct plus one spurious", () => {
+    const cases = [
+      fakeCase({
+        id: "c01",
+        expected: { tool: "get_weather" },
+        actual: {
+          tools: ["get_weather", "send_email"],
+          args: [],
+          text: "",
+        },
+      }),
+    ];
+    const m = computeMetrics(cases);
+    expect(m.precision).toBe(0.5);
+    expect(m.recall).toBe(1);
+    expect(m.f1).toBeCloseTo(2 / 3);
+  });
+
+  it("divergent precision/recall: missing expected call", () => {
+    const cases = [
+      fakeCase({
+        id: "c01",
+        expected: { tools: ["get_weather", "search_calendar"] },
+        actual: { tools: ["get_weather"], args: [], text: "" },
+      }),
+    ];
+    const m = computeMetrics(cases);
+    expect(m.precision).toBe(1);
+    expect(m.recall).toBe(0.5);
+    expect(m.f1).toBeCloseTo(2 / 3);
+  });
+
+  it("precision is 0 for spurious call when none expected", () => {
+    const cases = [
+      fakeCase({
+        id: "c01",
+        expected: { tool: null },
+        actual: { tools: ["get_weather"], args: [], text: "" },
+      }),
+    ];
+    const m = computeMetrics(cases);
+    expect(m.precision).toBe(0);
+  });
+
+  it("precision and recall are 1 when no call expected and none made", () => {
+    const cases = [
+      fakeCase({
+        id: "c01",
+        expected: { tool: null },
+        actual: { tools: [], args: [], text: "hello" },
+      }),
+    ];
+    const m = computeMetrics(cases);
+    expect(m.precision).toBe(1);
+    expect(m.recall).toBe(1);
+  });
 });
 
 describe("makeReport", () => {

@@ -8,6 +8,16 @@ export type ToolResult = {
   result: unknown;
 };
 
+function todayISO(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function plusDaysISO(days: number): string {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
 // In-memory file system for read_file / summarize_doc
 const FILES: Record<string, string> = {
   "/tmp/notes.txt":
@@ -230,7 +240,7 @@ export async function handleGetWeather(
   input: Record<string, unknown>,
 ): Promise<ToolResult> {
   const location = typeof input.location === "string" ? input.location : "";
-  const date = typeof input.date === "string" ? input.date : "2026-08-17";
+  const date = typeof input.date === "string" ? input.date : todayISO();
   const unit = input.unit === "f" ? "f" : "c";
   if (!location) return { result: { error: "get_weather requires location" } };
   // Deterministic stub: Seattle → rain, SF → fog, else sunny
@@ -248,9 +258,9 @@ export async function handleSearchCalendar(
 ): Promise<ToolResult> {
   const query = typeof input.query === "string" ? input.query : "";
   const date_from =
-    typeof input.date_from === "string" ? input.date_from : "2026-08-17";
+    typeof input.date_from === "string" ? input.date_from : todayISO();
   const date_to =
-    typeof input.date_to === "string" ? input.date_to : "2026-08-20";
+    typeof input.date_to === "string" ? input.date_to : plusDaysISO(3);
   if (!query) return { result: { error: "search_calendar requires query" } };
   if (!date_from || !date_to)
     return {
@@ -457,9 +467,9 @@ export async function handlePlanTrip(
   const destination =
     typeof input.destination === "string" ? input.destination : "";
   const date_from =
-    typeof input.date_from === "string" ? input.date_from : "2026-08-17";
+    typeof input.date_from === "string" ? input.date_from : todayISO();
   const date_to =
-    typeof input.date_to === "string" ? input.date_to : "2026-08-20";
+    typeof input.date_to === "string" ? input.date_to : plusDaysISO(3);
   if (!destination)
     return { result: { error: "plan_trip requires destination" } };
   // Compose weather + calendar stub

@@ -103,6 +103,25 @@ const cyan = (s: string) => color(s, 36);
 const green = (s: string) => color(s, 32);
 const yellow = (s: string) => color(s, 33);
 
+/**
+ * Actionable first-run hint for an unreachable Ollama host.
+ * The Ollama provider yields "[ollama unreachable at http://localhost:11434: …]"
+ * as text and the loop surfaces it as error "provider_error". Returns null
+ * whenever the run did not end in that specific provider error.
+ */
+export function ollamaHintForRun(
+  error: string | undefined,
+  text: string,
+): string | null {
+  if (error !== "provider_error") return null;
+  const lower = text.toLowerCase();
+  const isOllamaUnreachable =
+    (lower.includes("ollama") && lower.includes("unreachable")) ||
+    lower.includes("localhost:11434");
+  if (!isOllamaUnreachable) return null;
+  return "Hint: Ollama is not reachable — start it with `ollama serve` (or `pnpm glimmer:setup`) and retry, or use `--provider mock` to run without Ollama.";
+}
+
 function createProvider(
   kind: CliArgs["provider"],
   modelOverride?: string,
@@ -150,7 +169,7 @@ async function chatOnce(
       toolCount++;
       if (opts.verbose && !opts.json) {
         process.stdout.write(
-          `\r${yellow(`  [tool: ${name} ${JSON.stringify(input)}]`)}\n`,
+          `\r${yellow(`  [tool: ${name} [stub] ${JSON.stringify(input)}]`)}\n`,
         );
         firstDelta = true;
       } else if (opts.json) {
@@ -160,7 +179,9 @@ async function chatOnce(
     onToolResult: (name, result) => {
       if (opts.verbose && !opts.json) {
         const preview = JSON.stringify(result).slice(0, 200);
-        process.stdout.write(`${dim(`  [tool_result: ${name} ${preview}]`)}\n`);
+        process.stdout.write(
+          `${dim(`  [tool_result: ${name} [stub] ${preview}]`)}\n`,
+        );
       }
     },
   });
@@ -201,6 +222,8 @@ async function chatOnce(
       );
     }
   }
+  const hint = ollamaHintForRun(result.error, result.text);
+  if (hint) console.error(hint);
   return result;
 }
 
@@ -232,9 +255,10 @@ async function main() {
         history,
       });
     } catch (err) {
-      console.error(
-        red("\n✗ ") + (err instanceof Error ? err.message : String(err)),
-      );
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(red("\n✗ ") + msg);
+      const hint = ollamaHintForRun("provider_error", msg);
+      if (hint) console.error(hint);
       process.exit(1);
     }
     return;
@@ -244,6 +268,11 @@ async function main() {
   if (!args.json) {
     console.log(bold("\nGlimmer CLI — interactive"));
     console.log(dim(`Provider: ${provider.id} (${provider.model})`));
+    console.log(
+      dim(
+        "Note: tools are deterministic stubs — no email or meeting is really sent.",
+      ),
+    );
     console.log(
       dim(
         "Type a question. Empty line, exit or Ctrl-D to quit. Add --verbose for tool traces.\n",
@@ -266,9 +295,10 @@ async function main() {
         history,
       });
     } catch (err) {
-      console.error(
-        `${red("\n✗ ") + (err instanceof Error ? err.message : String(err))}\n`,
-      );
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`${red("\n✗ ") + msg}\n`);
+      const hint = ollamaHintForRun("provider_error", msg);
+      if (hint) console.error(hint);
     }
   }
 

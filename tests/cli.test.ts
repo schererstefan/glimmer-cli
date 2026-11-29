@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseArgs } from "@/src/cli";
+import { ollamaHintForRun, parseArgs } from "@/src/cli";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -54,5 +54,36 @@ describe("parseArgs", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(() => parseArgs(["--provider", "bogus"])).toThrow("process.exit");
     expect(exit).toHaveBeenCalledWith(1);
+  });
+});
+
+describe("ollamaHintForRun", () => {
+  it("returns an actionable hint for Ollama unreachable provider errors", () => {
+    const hint = ollamaHintForRun(
+      "provider_error",
+      "[ollama unreachable at http://localhost:11434: fetch failed]",
+    );
+    expect(hint).toContain("ollama serve");
+    expect(hint).toContain("pnpm glimmer:setup");
+    expect(hint).toContain("--provider mock");
+  });
+
+  it("returns null for non-provider errors", () => {
+    expect(
+      ollamaHintForRun(
+        undefined,
+        "[ollama unreachable at http://localhost:11434: x]",
+      ),
+    ).toBeNull();
+    expect(
+      ollamaHintForRun(
+        "max_rounds",
+        "[ollama unreachable at http://localhost:11434: x]",
+      ),
+    ).toBeNull();
+  });
+
+  it("returns null when the text is not an Ollama unreachable failure", () => {
+    expect(ollamaHintForRun("provider_error", "some other failure")).toBeNull();
   });
 });

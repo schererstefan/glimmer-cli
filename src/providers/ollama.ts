@@ -62,6 +62,35 @@ function chatMessagesToOllama(
   });
 }
 
+function chatMessagesToOpenAICompat(messages: ChatMessage[]): Array<{
+  role: string;
+  content: string;
+  tool_call_id?: string;
+  tool_calls?: unknown;
+}> {
+  return messages.map((m) => {
+    if (m.role === "tool") {
+      return {
+        role: "tool",
+        tool_call_id: m.tool_call_id ?? "",
+        content: m.content,
+      };
+    }
+    if (m.tool_calls && m.tool_calls.length > 0) {
+      return {
+        role: "assistant",
+        content: m.content,
+        tool_calls: m.tool_calls.map((tc) => ({
+          id: tc.id,
+          type: "function",
+          function: { name: tc.name, arguments: JSON.stringify(tc.input) },
+        })),
+      };
+    }
+    return { role: m.role, content: m.content };
+  });
+}
+
 export class OllamaProvider implements ModelProvider {
   readonly id = "glimmer";
   readonly model: string;
@@ -259,11 +288,7 @@ export class OllamaProvider implements ModelProvider {
   private async *chatOpenAICompat(options: ChatOptions): AsyncIterable<Delta> {
     const model = options.model ?? this.model;
     const tools = toOllamaTools(options.tools);
-    const messages = chatMessagesToOllama(options.messages).map((m) => ({
-      role: m.role as string,
-      content: m.content,
-      tool_calls: (m as { tool_calls?: unknown }).tool_calls,
-    }));
+    const messages = chatMessagesToOpenAICompat(options.messages);
     const body = JSON.stringify({
       model,
       messages,

@@ -2,9 +2,17 @@
 
 Local CLI for **Meta's Glimmer** + **Muse Spark 1.2** — with a reproducible tool-use eval harness.
 
-> **Status (2026-08-16 20:30 UTC):** Muse Glimmer 30B shipped Aug 10 — live on Ollama `muse-glimmer` 18GB Q4_K_M (27.9B, 131K, tools/vision/thinking) via `ollama pull muse-glimmer` (see [`docs/research/glimmer-availability-2026-08-16.md`](docs/research/glimmer-availability-2026-08-16.md)). Repo defaults to `GLIMMER_MODEL=muse-glimmer` with `llama3.1:8b` fallback. Native CLI: `glimmer` (after `pnpm link --global` or `ln -sf $PWD/bin/glimmer ~/.local/bin/glimmer`).
+> **Status:** The `mock` provider works offline with no keys. The `glimmer` provider needs a local Ollama (`GLIMMER_MODEL` default `muse-glimmer`, `FALLBACK_MODEL` default `llama3.1:8b`). The `spark` provider needs `MUSE_SPARK_*` env. Native `glimmer` CLI is available via symlink or pnpm link. For dated availability evidence, see [`docs/research/glimmer-availability-2026-08-16.md`](docs/research/glimmer-availability-2026-08-16.md) (availability research, not current status).
 
 ![CI](https://img.shields.io/badge/ci-pnpm%20test%20%2B%20mock%20eval-blue) ![Stack](https://img.shields.io/badge/stack-TS%20%2B%20tsx%20%2B%20vitest%20%2B%20biome-38bdf8) ![License](https://img.shields.io/badge/license-MIT-green)
+
+## Prerequisites
+
+- **Node.js >=22.13** — floor derived from: `import.meta.dirname` in `vitest.config.ts` (Node >=20.11); `--env-file-if-exists` used by `package.json` scripts and `bin/glimmer` (Node >=22.9); pinned pnpm 11.22.0 (requires Node >=22.13). CI currently tests Node 26 only, so the 22.13 floor itself is not CI-tested.
+- **pnpm 11.22.0** — the `packageManager` pin in `package.json`: install pnpm standalone (e.g. Homebrew/npm) or use Corepack on Node versions that ship it (`corepack enable`); verify with `pnpm --version`. Corepack is not always bundled.
+- **Git** for cloning the repo.
+- For the native-CLI symlink: `~/.local/bin` must exist (`mkdir -p ~/.local/bin`) and be on `PATH`.
+- Optional: Ollama for the `glimmer` provider; Muse Spark credentials for the `spark` provider. Mock needs neither.
 
 ## Quick start
 
@@ -14,6 +22,7 @@ cd glimmer-cli
 pnpm install
 
 # Native CLI (no pnpm prefix needed after link)
+mkdir -p ~/.local/bin
 ln -sf $PWD/bin/glimmer ~/.local/bin/glimmer  # or: pnpm link --global (adds $PNPM_HOME/bin to PATH via pnpm setup)
 glimmer --help
 glimmer --provider mock "What's the weather in Seattle tomorrow?"
@@ -90,13 +99,32 @@ pnpm eval --only=c01,c02 --provider=mock      # subset
 
 Output: `evals/results/<timestamp>.json` + `evals/COMPARISON.md` (mock-only runs write `evals/COMPARISON-MOCK.md` instead; also snapshot `<timestamp>.md`). Metrics: tool-selection precision/recall/F1, arg correctness (exact), multi-turn success, negative-correct, p50/p95/avg latency, cost.
 
-Example `evals/COMPARISON.md` header:
+### Checked-in results
 
-| Metric | mock (mock-glimmer-v1) | ollama (llama3.1:8b) | Delta |
-|---|---|---|---|
-| Tool-selection F1 | 0.92 | 0.78 | -0.14 |
-| Arg correctness | 0.95 | 0.71 | -0.24 |
-...
+`evals/cases.json` defines 45 cases (20 single, 2 parallel, 8 multi, 10 negative/edge, 5 factual). Only the mock checked-in run covers all 45.
+
+**Mock — all 45 cases** (source: [`evals/COMPARISON-MOCK.md`](evals/COMPARISON-MOCK.md), generated 2026-11-29): deterministic mock provider, used as the CI gate. This measures harness/mock consistency, NOT model quality.
+
+| Metric | mock (mock-glimmer-v1) |
+|---|---|
+| Total cases | 45 |
+| PASS | 45 |
+| PARTIAL | 0 |
+| FAIL | 0 |
+| Tool-selection F1 | 1.000 |
+| Arg correctness (exact) | 1.000 |
+
+**Live Glimmer — 2-case subset only (c01, c09)** (source: [`evals/COMPARISON.md`](evals/COMPARISON.md), generated 2026-08-16): only a 2-case subset of the 45 defined cases, not a full comparison. No checked-in report compares Spark or llama3.1:8b over the full set.
+
+| Metric | glimmer (muse-glimmer) |
+|---|---|
+| Total cases | 2 |
+| PASS | 2 |
+| PARTIAL | 0 |
+| FAIL | 0 |
+| Tool-selection F1 | 1.000 |
+| Arg correctness (exact) | 1.000 |
+| Avg latency | 49198ms |
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for provider abstraction and scoring details.
 
@@ -117,20 +145,23 @@ docs/research/   glimmer-availability-*.md
 
 Mirrors [`scherer-ai`](https://github.com/schererstefan/scherer-ai) — `vitest` (`tests/**/*.test.ts`), `biome` (`biome check`), `tsx --env-file-if-exists=.env.local`, alias `@ -> .`. Prometheus-free: deterministic handlers make tests fast and offline.
 
-## GitHub
+## Development
+
+Gates exactly as CI runs them (`.github/workflows/ci.yml`):
 
 ```bash
-bash scripts/github-init.sh glimmer-cli
-git add . && git commit -m "initial: glimmer-cli harness"
-git push -u origin main
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm typecheck
+pnpm test --coverage
+pnpm eval --mock --json   # mock-eval gate: 45 total / 0 fail / 0 partial
 ```
 
-If `gh` is not authenticated, the script falls back to SSH `git@github.com:schererstefan/glimmer-cli.git` (requires `~/.ssh/id_ed25519_github` as configured).
+CI runs these on Node 26.
 
 ## Research
 
 - Availability spike: [`docs/research/glimmer-availability-2026-08-16.md`](docs/research/glimmer-availability-2026-08-16.md) (curl + 404 evidence)
-- Survey of 10 visual multi-agent frameworks: [`../multi-agent-visual-survey.md`](../multi-agent-visual-survey.md)
 
 ## License
 

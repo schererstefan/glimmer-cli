@@ -75,7 +75,7 @@ Handlers are pure: `FILES` map, `CONTACTS` array, `safeEval` for `calculate`, `T
 
 ## Env
 
-See `.env.example`: `OLLAMA_HOST`, `GLIMMER_MODEL`, `FALLBACK_MODEL`, `MUSE_SPARK_*`, `ANTHROPIC_API_KEY` (optional judge).
+See `.env.example`: `OLLAMA_HOST`, `GLIMMER_MODEL`, `FALLBACK_MODEL`, `GLIMMER_TIMEOUT_MS`, `MUSE_SPARK_API_KEY`, `MUSE_SPARK_BASE_URL`, `MUSE_SPARK_MODEL`, `MUSE_SPARK_TIMEOUT_MS`.
 
 ## CI
 

@@ -9,7 +9,7 @@
     "glimmer-cli": "bin/glimmer"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.13"
   },
   "packageManager": "pnpm@11.22.0",
   "scripts": {

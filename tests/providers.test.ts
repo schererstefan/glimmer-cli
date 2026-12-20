@@ -362,6 +362,80 @@ describe("providers with stubbed fetch", () => {
     expect(deltas.at(-1)).toEqual({ type: "done", reason: "stop" });
   });
 
+  it("Ollama OpenAI compat round-2 body preserves tool_call_id and stringifies tool arguments", async () => {
+    const fetchStub = vi.fn(
+      async (input: string | URL | Request, _init?: RequestInit) => {
+        if (String(input).includes("/v1/chat/completions")) {
+          return streamResponse(
+            'data: {"choices":[{"delta":{"content":"It will be sunny."}}]}\n\ndata: [DONE]\n\n',
+          );
+        }
+        return new Response("model not found", { status: 404 });
+      },
+    );
+    vi.stubGlobal("fetch", fetchStub);
+    const p = new OllamaProvider({
+      host: "http://localhost:11434",
+      model: "llama3.1:8b",
+    });
+    // No tools passed: tools maps to undefined and is absent from the JSON body.
+    const deltas = await collectDeltas(
+      p.chat({
+        messages: [
+          { role: "user", content: "What's the weather in Seattle tomorrow?" },
+          {
+            role: "assistant",
+            content: "I'll check the weather.",
+            tool_calls: [
+              {
+                id: "call_1",
+                name: "get_weather",
+                input: { location: "Seattle", day: "tomorrow" },
+              },
+            ],
+          },
+          {
+            role: "tool",
+            tool_call_id: "call_1",
+            name: "get_weather",
+            content: "Sunny, 72F",
+          },
+        ],
+      }),
+    );
+    expect(fetchStub).toHaveBeenCalledTimes(2);
+    expect(String(fetchStub.mock.calls[1]?.[0])).toContain(
+      "/v1/chat/completions",
+    );
+    // Exact deep-equal pins the OpenAI shape and the absence of extra keys
+    // (no name on the tool message, no tool_calls on plain messages).
+    expect(JSON.parse(fetchStub.mock.calls[1]?.[1]?.body as string)).toEqual({
+      model: "llama3.1:8b",
+      messages: [
+        { role: "user", content: "What's the weather in Seattle tomorrow?" },
+        {
+          role: "assistant",
+          content: "I'll check the weather.",
+          tool_calls: [
+            {
+              id: "call_1",
+              type: "function",
+              function: {
+                name: "get_weather",
+                arguments: '{"location":"Seattle","day":"tomorrow"}',
+              },
+            },
+          ],
+        },
+        { role: "tool", tool_call_id: "call_1", content: "Sunny, 72F" },
+      ],
+      stream: true,
+      temperature: 0,
+    });
+    expect(textOf(deltas)).toContain("It will be sunny.");
+    expect(deltas.at(-1)).toEqual({ type: "done", reason: "stop" });
+  });
+
   it("Ollama OpenAI compat aggregates a tool call split across SSE chunks", async () => {
     const firstEvent = `data: ${JSON.stringify({
       choices: [

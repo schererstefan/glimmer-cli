@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -e
+set -euo pipefail
 # Resolve project root, following symlink (pnpm global link + ~/.local/bin link)
 SOURCE="$0"
 if [ -L "$SOURCE" ]; then
@@ -10,9 +10,9 @@ if [ -L "$SOURCE" ]; then
   esac
 fi
 ROOT="$(cd "$(dirname "$SOURCE")/.." && pwd)"
-if [ -f "$ROOT/node_modules/.bin/tsx" ]; then
-  TSX="$ROOT/node_modules/.bin/tsx"
-else
-  TSX="npx tsx"
+TSX="$ROOT/node_modules/.bin/tsx"
+if [ ! -x "$TSX" ]; then
+  printf 'glimmer: local tsx not found at %s — run `cd "%s" && pnpm install` first.\n' "$TSX" "$ROOT" >&2
+  exit 1
 fi
-exec $TSX --env-file-if-exists="$ROOT/.env.local" "$ROOT/src/cli.ts" "$@"
+exec "$TSX" --env-file-if-exists="$ROOT/.env.local" "$ROOT/src/cli.ts" "$@"

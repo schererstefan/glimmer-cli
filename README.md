@@ -80,6 +80,8 @@ pnpm cli "Hello; what tools do you have?"
 
 Flags: `--provider glimmer|spark|mock`, `--model <id>`, `--verbose`, `--json`, `--help`.
 
+Exit codes (one-shot mode): `0` on success, `1` on a provider/runtime error, so scripts and CI can detect failures. With `--json`, the `answer` line carries an `error` field (for example `"provider_error"`) only when the run failed; on success the field is omitted.
+
 ## Tools (12)
 
 `get_weather`, `search_calendar`, `book_meeting`, `read_file`, `code_exec`, `web_search`, `send_email`, `calculate`, `translate_text`, `lookup_contacts`, `plan_trip` (composite), `summarize_doc` (multi-step). All have JSON Schema in [`src/tools/catalog.ts`](src/tools/catalog.ts) and deterministic stubs in [`src/tools/handlers.ts`](src/tools/handlers.ts) (in-memory FS, no network). `read_file` / `summarize_doc` use a canned map; `calculate` uses a safe eval; `translate_text` is a phrase map.

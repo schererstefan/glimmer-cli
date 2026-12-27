@@ -13,11 +13,11 @@
 import path from "node:path";
 import readline from "node:readline/promises";
 import { fileURLToPath } from "node:url";
-import { runLoop } from "@/src/agent/loop";
+import { type LoopResult, runLoop } from "@/src/agent/loop";
 import { MockProvider } from "@/src/providers/mock";
 import { MuseSparkProvider } from "@/src/providers/muse-spark";
 import { OllamaProvider } from "@/src/providers/ollama";
-import type { ModelProvider } from "@/src/providers/types";
+import type { ModelProvider, ToolCall } from "@/src/providers/types";
 
 // Simple arg parsing — no extra deps
 type CliArgs = {
@@ -122,6 +122,44 @@ export function ollamaHintForRun(
   return "Hint: Ollama is not reachable — start it with `ollama serve` (or `pnpm glimmer:setup`) and retry, or use `--provider mock` to run without Ollama.";
 }
 
+/**
+ * Exit code for a one-shot run: 1 when the loop ended with an error
+ * (e.g. provider_error / max_rounds), 0 on success.
+ */
+export function exitCodeForRun(result: Pick<LoopResult, "error">): number {
+  return result.error ? 1 : 0;
+}
+
+export type JsonAnswer = {
+  type: "answer";
+  text: string;
+  toolCalls: ToolCall[];
+  latencyMs: number;
+  provider: string;
+  model: string;
+  error?: string;
+};
+
+/**
+ * Build the --json answer line. `error` is omitted on success (matching
+ * LoopResult, where error is optional) and present exactly when the run
+ * failed.
+ */
+export function buildJsonAnswer(
+  result: Pick<LoopResult, "text" | "toolCalls" | "error">,
+  meta: { latencyMs: number; provider: string; model: string },
+): JsonAnswer {
+  return {
+    type: "answer",
+    text: result.text,
+    toolCalls: result.toolCalls,
+    latencyMs: meta.latencyMs,
+    provider: meta.provider,
+    model: meta.model,
+    ...(result.error ? { error: result.error } : {}),
+  };
+}
+
 function createProvider(
   kind: CliArgs["provider"],
   modelOverride?: string,
@@ -194,14 +232,13 @@ async function chatOnce(
 
   if (opts.json) {
     console.log(
-      JSON.stringify({
-        type: "answer",
-        text: result.text,
-        toolCalls: result.toolCalls,
-        latencyMs: latency,
-        provider: provider.id,
-        model: provider.model,
-      }),
+      JSON.stringify(
+        buildJsonAnswer(result, {
+          latencyMs: latency,
+          provider: provider.id,
+          model: provider.model,
+        }),
+      ),
     );
   } else {
     if (firstDelta && result.text === "" && toolCount > 0) {
@@ -249,11 +286,12 @@ async function main() {
       );
     }
     try {
-      await chatOnce(provider, args.prompt, {
+      const result = await chatOnce(provider, args.prompt, {
         verbose: args.verbose,
         json: args.json,
         history,
       });
+      process.exitCode = exitCodeForRun(result);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error(red("\n✗ ") + msg);
